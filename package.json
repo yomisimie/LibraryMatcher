@@ -1,6 +1,6 @@
 {
   "name": "steam-library-matcher",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Firefox extension: marks games you own or wishlisted on Steam while browsing GOG, and compares prices",
   "license": "MIT",
@@ -9,6 +9,7 @@
     "start": "web-ext run",
     "lint": "web-ext lint",
     "package": "node scripts/clean-dist.js && web-ext build",
+    "publish": "npm test && web-ext lint && node scripts/amo-metadata.js && node --env-file-if-exists=.env node_modules/web-ext/bin/web-ext.js sign --channel listed --amo-metadata dist/amo-metadata.json --approval-timeout 0",
     "bump": "node scripts/bump-version.js",
     "test": "node --test tests/"
   },
@@ -21,7 +22,10 @@
       "scripts",
       "tests",
       "dist",
-      "*.md"
+      "*.md",
+      ".env",
+      ".env.example",
+      ".amo-upload-uuid"
     ],
     "build": {
       "overwriteDest": true

@@ -149,7 +149,7 @@ async function fetchPendingInfo() {
     const match = lookup(map, full, raw);
     return match && !confirmed(match, raw);
   });
-  if (wrong) clearMarks();
+  if (wrong || productMatchWrong()) clearMarks();
   markOwnedGames();
 }
 
@@ -409,42 +409,34 @@ function formatLike(sample, value) {
   return sample.replace(m[0], `${grouped}${decimal}${frac}`).trim();
 }
 
-async function addSteamPrice(tile, titleEl, title, match) {
-  if (tile.dataset.slmPrice === title) return;
-  tile.dataset.slmPrice = title;
-
-  const gogPrice = findGogPrice(tile, titleEl);
-  if (gogPrice) {
-    if (gogPrice.currency) {
-      rememberGogCurrency(gogPrice.currency);
-    } else {
-      // The price on the page wins; the setting only fills in a missing one.
-      gogPrice.currency = gogCurrencySetting || gogCurrencySeen || null;
-      gogPrice.unlabelled = true;
-    }
+// GOG's price with its currency filled in from the setting or the last one
+// seen when GOG didn't print it, or null.
+function withCurrency(gogPrice) {
+  if (!gogPrice) return null;
+  if (gogPrice.currency) {
+    rememberGogCurrency(gogPrice.currency);
+  } else {
+    // The price on the page wins; the setting only fills in a missing one.
+    gogPrice.currency = gogCurrencySetting || gogCurrencySeen || null;
+    gogPrice.unlabelled = true;
   }
+  return gogPrice;
+}
 
-  let hit;
-  try {
-    hit = await browser.runtime.sendMessage({
+function requestSteamPrice(title, gogPrice, appid) {
+  return browser.runtime
+    .sendMessage({
       action: "steam_price",
       title,
       gogCurrency: gogPrice?.currency || null,
-      appid: match.appid,
-    });
-  } catch {
-    return;
-  }
-  // The tile may have been reused for another game, or marked owned, meanwhile.
-  if (
-    tile.dataset.slmPrice !== title ||
-    tile.classList.contains("slm-owned") ||
-    tile.classList.contains("slm-ignored")
-  )
-    return;
-  if (!hit || !hit.price) return;
-  // With a known appid, "exact" depends on how the GOG title matched the wishlist.
-  const exact = match.appid ? match.exact : hit.exact;
+      appid,
+    })
+    .catch(() => null);
+}
+
+// The Steam price, Steam's discount, the converted amount and, when comparing
+// like with like, which store is cheaper. Clicking it opens the Steam page.
+function createPriceCard(hit, gogPrice, exact, title, appid) {
   const steamName = hit.name || title;
 
   const card = document.createElement("div");
@@ -490,7 +482,7 @@ async function addSteamPrice(tile, titleEl, title, match) {
     verdict.textContent = "Different edition on Steam";
     verdict.classList.add("slm-verdict--na");
     tooltip =
-      "Steam price for the edition on your wishlist. It differs from this GOG edition, so the prices aren't directly comparable.";
+      "Steam price for another edition of this game. It differs from this GOG edition, so the prices aren't directly comparable.";
   } else if (gogPrice && hit.converted != null) {
     const steamValue = hit.converted / 100;
     const diff = (steamValue - gogPrice.value) / Math.max(steamValue, gogPrice.value);
@@ -512,7 +504,28 @@ async function addSteamPrice(tile, titleEl, title, match) {
   if (hasConversion) tooltip += "\nConverted at today's ECB exchange rate.";
   card.title = tooltip;
 
-  makeSteamLink(card, match.appid || hit.appid);
+  makeSteamLink(card, appid || hit.appid);
+  return card;
+}
+
+async function addSteamPrice(tile, titleEl, title, match) {
+  if (tile.dataset.slmPrice === title) return;
+  tile.dataset.slmPrice = title;
+
+  const gogPrice = withCurrency(findGogPrice(tile, titleEl));
+  const hit = await requestSteamPrice(title, gogPrice, match.appid);
+  // The tile may have been reused for another game, or marked owned, meanwhile.
+  if (
+    tile.dataset.slmPrice !== title ||
+    tile.classList.contains("slm-owned") ||
+    tile.classList.contains("slm-ignored")
+  )
+    return;
+  if (!hit || !hit.price) return;
+  // With a known appid, "exact" depends on how the GOG title matched the wishlist.
+  const exact = match.appid ? match.exact : hit.exact;
+  const card = createPriceCard(hit, gogPrice, exact, title, match.appid);
+
   tile.querySelector(".slm-price-card")?.remove();
   // Compact rows: between GOG's wishlist heart and its price.
   const footer = isCompact(tile) && tile.querySelector(".product-tile__footer");
@@ -525,6 +538,106 @@ async function addSteamPrice(tile, titleEl, title, match) {
   } else {
     getHost(tile).appendChild(card);
   }
+}
+
+// ---------- Game page ----------
+// A game's own page (gog.com/<lang>/game/...) gets a strip under its title:
+// the Steam badge, and for every game not owned on Steam (not only
+// wishlisted ones) the Steam price, or a link to Steam's search when no
+// matching game was found there.
+
+const PRODUCT_TITLE_SELECTOR = ".productcard-basics__title";
+// GOG's buy box. Only the main price: the page also lists DLC and
+// recommendations with prices of their own.
+const PRODUCT_PRICE_SELECTOR =
+  ".product-actions [selenium-id='ProductFinalPrice'], .product-actions-price__final-amount, .product-actions price-value .final-value";
+
+function findProductPrice() {
+  const el = document.querySelector(PRODUCT_PRICE_SELECTOR);
+  if (!el) return null;
+  const text = el.textContent.trim();
+  const value = parsePrice(text);
+  if (value === null) return null; // "Free", "Coming soon"...
+  // The currency may sit beside the amount rather than in it.
+  const currency =
+    detectCurrency(text) || detectCurrency(el.parentElement?.textContent || "");
+  return { value, currency, text };
+}
+
+function steamSearchLink(title) {
+  const link = document.createElement("a");
+  link.className = "slm-ui slm-badge slm-product-search";
+  link.href = `https://store.steampowered.com/search/?term=${encodeURIComponent(title)}`;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.title = `No matching game found on Steam. Search Steam for "${title}"`;
+  const label = document.createElement("span");
+  label.textContent = "Search on Steam";
+  link.append(steamIcon(16), label);
+  return link;
+}
+
+async function markProductPage() {
+  const titleEl = document.querySelector(PRODUCT_TITLE_SELECTOR);
+  if (!titleEl) return;
+  const rawTitle = titleEl.textContent.trim();
+  const gogTitle = normalizeTitle(rawTitle);
+  if (!gogTitle) return;
+
+  // GOG fills in its price after the page loads (and on edition changes),
+  // so a new price redraws the strip too.
+  const gogPrice = withCurrency(findProductPrice());
+  const key = `${rawTitle}|${gogPrice?.text || ""}`;
+  let box = titleEl.parentElement.querySelector(":scope > .slm-product");
+  if (box?.dataset.key === key) return;
+  box?.remove();
+  box = document.createElement("div");
+  box.className = "slm-ui slm-product";
+  box.dataset.title = rawTitle;
+  box.dataset.key = key;
+  titleEl.after(box);
+
+  const ownedGame = confirmed(lookup(ownedMap, gogTitle, rawTitle), rawTitle);
+  const dlcAppid = ownedDlc.get(titleKey(gogTitle));
+  if (ownedGame || dlcAppid) {
+    box.dataset.kind = ownedGame ? "owned" : "dlc";
+    box.appendChild(createOwnedBadge(ownedGame?.appid || dlcAppid, false, !ownedGame));
+    return;
+  }
+
+  const wish = confirmed(lookup(wishlistMap, gogTitle, rawTitle), rawTitle);
+  if (wish) {
+    box.dataset.kind = "wishlist";
+    box.appendChild(createWishlistBadge(wish.appid, false));
+  }
+
+  const hit = await requestSteamPrice(rawTitle, gogPrice, wish?.appid || null);
+  if (!box.isConnected) return; // re-rendered meanwhile
+  const appid = wish?.appid || hit?.appid;
+  if (!appid) {
+    box.appendChild(steamSearchLink(rawTitle));
+    return;
+  }
+  if (hit?.price && showPrices) {
+    const exact = wish?.appid ? wish.exact : hit.exact;
+    box.appendChild(createPriceCard(hit, gogPrice, exact, rawTitle, appid));
+  } else if (!wish) {
+    // Free on Steam, not sold there, or prices turned off: still link to it.
+    const badge = createBadge("page", "View on Steam", hit?.name || rawTitle, appid);
+    box.appendChild(badge);
+  }
+}
+
+// A match that details later showed to be another game of the same name.
+function productMatchWrong() {
+  const box = document.querySelector(".slm-product[data-kind]");
+  if (!box) return false;
+  const raw = box.dataset.title;
+  const full = normalizeTitle(raw);
+  if (box.dataset.kind === "dlc") return false;
+  const map = box.dataset.kind === "owned" ? ownedMap : wishlistMap;
+  const match = lookup(map, full, raw);
+  return !!match && !confirmed(match, raw);
 }
 
 // ---------- Ignore list ----------
@@ -640,6 +753,7 @@ function hideTile(tile) {
 
 async function markOwnedGames() {
   if (!ownedMap || !wishlistMap) await loadLists();
+  markProductPage();
 
   document.querySelectorAll(TITLE_SELECTOR).forEach((titleEl) => {
     const tile = titleEl.closest(TILE_SELECTOR);

@@ -4,6 +4,15 @@ All notable changes to Library Matcher for Steam & GOG, newest first.
 `npm run bump` adds a heading for the new version; write that version's
 changes under it.
 
+## [0.6.0] - 2026-12-22
+
+### Added
+- A game's own GOG page now shows a Steam strip under its title: the
+  "Owned" or "Wishlist" badge, and for games you don't own on Steam the
+  Steam price with the GOG comparison, for any game, not only wishlisted
+  ones. Click it to open the game on Steam. When no matching Steam game is
+  found, a "Search on Steam" link is shown instead.
+
 ## [0.5.0] - 2026-11-27
 
 ### Added

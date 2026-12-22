@@ -315,3 +315,36 @@
 .slm-price-card.slm-row .slm-verdict {
   margin-top: 0;
 }
+
+/* ---------- Game page (strip under the title) ---------- */
+
+.slm-product {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.slm-product .slm-badge,
+.slm-product .slm-price-card {
+  position: static;
+  max-width: none;
+}
+
+.slm-product .slm-price-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.slm-product .slm-verdict {
+  margin-top: 0;
+}
+
+a.slm-product-search,
+a.slm-product-search:hover {
+  color: var(--slm-text);
+  text-decoration: none;
+}

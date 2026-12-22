@@ -8,3 +8,8 @@ web-ext-artifacts/
 
 .DS_Store
 *.log
+
+# AMO API credentials for npm run publish (see .env.example)
+.env
+# Written by web-ext sign to resume an interrupted upload
+.amo-upload-uuid

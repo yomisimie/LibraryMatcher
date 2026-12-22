@@ -31,7 +31,7 @@ a target.
 | `options.html` / `options.js` | Setup: Steam sign-in status (default, no key), optional SteamID64 + API key under Advanced, price settings, "Clear cached data" (lookup caches only), ignored-games list. |
 | `popup.html` / `popup.js` | Toolbar popup: sync status and manual sync buttons. |
 | `wishlist.html` / `wishlist.js` | "Steam wishlist on GOG" page (uses GOG's catalog and the user's GOG login cookies). |
-| `scripts/` | Dev tooling (Node): version bump, dist cleanup. Not shipped. |
+| `scripts/` | Dev tooling (Node): version bump, dist cleanup, AMO release-notes metadata. Not shipped. |
 | `tests/` | Node tests (`node:test`, no dependencies) for the title matching in `normalize.js`. Not shipped. |
 
 ## Storage
@@ -67,6 +67,7 @@ npm run lint         # web-ext lint: run before committing
 npm test             # title-matching tests (Node's built-in test runner)
 npm run package      # clears dist/*.zip, builds dist/library_matcher_for_steam_gog-<version>.zip
 npm run bump         # patch bump; also: -- minor | -- major | -- 1.2.3
+npm run publish      # submits the version to addons.mozilla.org (see Releasing)
 ```
 
 Never edit a version by hand; see Releasing below. Only title matching has
@@ -91,11 +92,11 @@ Every commit is a release, made in one commit:
 4. `npm test` and `npm run lint`.
 5. Commit everything together, titled `<summary> (x.y.z)`, and push to `main`.
 6. `npm run package` builds the upload zip in `dist/`.
-7. Write the release notes for the addons.mozilla.org upload form. Its
-   textarea keeps line breaks, so don't paste the wrapped `CHANGELOG.md`
-   text. Use this plain-text format: one line per item, blank lines between
-   items, no headings, and `Changed:` / `Fixed:` prefixes instead of
-   sections:
+7. Write the release notes for addons.mozilla.org to `dist/release-notes.txt`
+   (git-ignored). AMO keeps line breaks, so don't paste the wrapped
+   `CHANGELOG.md` text. Use this plain-text format: one line per item, blank
+   lines between items, no headings, and `Changed:` / `Fixed:` prefixes
+   instead of sections:
 
    ```
    New in 0.3.0
@@ -104,6 +105,13 @@ Every commit is a release, made in one commit:
 
    • Fixed: "Save & Sync" could fail with "NetworkError" when the add-on hadn't been allowed to reach Steam's servers. It now asks for that permission when needed.
    ```
+
+8. `npm run publish` runs the tests and lint, then submits the version with
+   those notes to the listed channel (`web-ext sign`; it doesn't wait for
+   review). It needs AMO API credentials in `.env` (copy `.env.example`;
+   git-ignored and kept out of the package). Without them, upload the zip
+   and paste the notes by hand. A version can only be submitted once, so
+   publish only after pushing the release commit.
 
 ## Publishing
 
