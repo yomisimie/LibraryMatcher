@@ -577,25 +577,23 @@ function steamSearchLink(title) {
   return link;
 }
 
-async function markProductPage() {
-  const titleEl = document.querySelector(PRODUCT_TITLE_SELECTOR);
-  if (!titleEl) return;
-  const rawTitle = titleEl.textContent.trim();
+// Puts the Steam strip for one game after `anchor`, or keeps the one there
+// when nothing changed. Prices load after the page does (and change with the
+// edition picked), so a new GOG price redraws it too.
+async function showSteamStrip(anchor, rawTitle, gogPrice, extraClass) {
   const gogTitle = normalizeTitle(rawTitle);
   if (!gogTitle) return;
-
-  // GOG fills in its price after the page loads (and on edition changes),
-  // so a new price redraws the strip too.
-  const gogPrice = withCurrency(findProductPrice());
   const key = `${rawTitle}|${gogPrice?.text || ""}`;
-  let box = titleEl.parentElement.querySelector(":scope > .slm-product");
+  let box = anchor.nextElementSibling;
+  if (!box?.matches(".slm-product")) box = null;
   if (box?.dataset.key === key) return;
   box?.remove();
   box = document.createElement("div");
   box.className = "slm-ui slm-product";
+  if (extraClass) box.classList.add(extraClass);
   box.dataset.title = rawTitle;
   box.dataset.key = key;
-  titleEl.after(box);
+  anchor.after(box);
 
   const ownedGame = confirmed(lookup(ownedMap, gogTitle, rawTitle), rawTitle);
   const dlcAppid = ownedDlc.get(titleKey(gogTitle));
@@ -628,16 +626,45 @@ async function markProductPage() {
   }
 }
 
+function markProductPage() {
+  const titleEl = document.querySelector(PRODUCT_TITLE_SELECTOR);
+  if (!titleEl) return;
+  showSteamStrip(titleEl, titleEl.textContent.trim(), withCurrency(findProductPrice()));
+}
+
+// ---------- Cart ----------
+// Each game in the cart gets the same strip, below the item: most useful
+// there is the "Owned" badge, before buying a game you already have on Steam.
+// Cart items use their own markup, not the store tiles, so they get no
+// ignore button and ignored games are not hidden.
+
+const CART_ITEM_SELECTOR = "coa-product-item";
+const CART_TITLE_SELECTOR = "[data-testid='product-item-title']";
+const CART_PRICE_SELECTOR = "[data-testid='product-item-final-price']";
+
+function markCartItems() {
+  document.querySelectorAll(CART_ITEM_SELECTOR).forEach((item) => {
+    const titleEl = item.querySelector(CART_TITLE_SELECTOR);
+    const anchor = item.querySelector(":scope > .product-item__wrapper");
+    if (!titleEl || !anchor) return;
+    const priceEl = item.querySelector(CART_PRICE_SELECTOR);
+    const text = priceEl?.textContent.trim() || "";
+    const value = parsePrice(text);
+    const gogPrice =
+      value === null ? null : withCurrency({ value, currency: detectCurrency(text), text });
+    showSteamStrip(anchor, titleEl.textContent.trim(), gogPrice, "slm-cart");
+  });
+}
+
 // A match that details later showed to be another game of the same name.
 function productMatchWrong() {
-  const box = document.querySelector(".slm-product[data-kind]");
-  if (!box) return false;
-  const raw = box.dataset.title;
-  const full = normalizeTitle(raw);
-  if (box.dataset.kind === "dlc") return false;
-  const map = box.dataset.kind === "owned" ? ownedMap : wishlistMap;
-  const match = lookup(map, full, raw);
-  return !!match && !confirmed(match, raw);
+  return [...document.querySelectorAll(".slm-product[data-kind]")].some((box) => {
+    if (box.dataset.kind === "dlc") return false;
+    const raw = box.dataset.title;
+    const map = box.dataset.kind === "owned" ? ownedMap : wishlistMap;
+    const match = lookup(map, normalizeTitle(raw), raw);
+    return !!match && !confirmed(match, raw);
+  });
 }
 
 // ---------- Ignore list ----------
@@ -754,6 +781,7 @@ function hideTile(tile) {
 async function markOwnedGames() {
   if (!ownedMap || !wishlistMap) await loadLists();
   markProductPage();
+  markCartItems();
 
   document.querySelectorAll(TITLE_SELECTOR).forEach((titleEl) => {
     const tile = titleEl.closest(TILE_SELECTOR);

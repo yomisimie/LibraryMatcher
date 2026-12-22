@@ -4,6 +4,14 @@ All notable changes to Library Matcher for Steam & GOG, newest first.
 `npm run bump` adds a heading for the new version; write that version's
 changes under it.
 
+## [0.7.0] - 2026-12-22
+
+### Added
+- Your GOG cart now shows the Steam strip under each game: the "Owned"
+  badge, so you notice a game you already have on Steam before buying it,
+  or the Steam price compared with the cart price, or a "Search on Steam"
+  link when no matching Steam game is found.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

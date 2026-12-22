@@ -348,3 +348,8 @@ a.slm-product-search:hover {
   color: var(--slm-text);
   text-decoration: none;
 }
+
+/* Cart: a row under each item. */
+.slm-product.slm-cart {
+  margin: 6px 0 4px;
+}
