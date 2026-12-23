@@ -316,7 +316,7 @@
   margin-top: 0;
 }
 
-/* ---------- Game page (strip under the title) ---------- */
+/* ---------- Game page (strip in the buy box, or under the title) ---------- */
 
 .slm-product {
   display: flex;
@@ -347,6 +347,18 @@ a.slm-product-search,
 a.slm-product-search:hover {
   color: var(--slm-text);
   text-decoration: none;
+}
+
+/* Game page buy box: between the price and the buttons. The box is narrow,
+   so the price card may wrap its verdict onto a second line. */
+.slm-product.slm-buybox {
+  margin: 4px 0 14px;
+}
+
+.slm-product.slm-buybox .slm-price-card {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
 }
 
 /* Cart: a row under each item. */

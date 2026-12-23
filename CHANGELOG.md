@@ -4,6 +4,14 @@ All notable changes to Library Matcher for Steam & GOG, newest first.
 `npm run bump` adds a heading for the new version; write that version's
 changes under it.
 
+## [0.8.0] - 2026-12-23
+
+### Changed
+- On a game's GOG page, the Steam strip (badge, Steam price and comparison)
+  now sits in the buy box, under GOG's price and above "Add to cart", so
+  the two prices are side by side. Games without a GOG price there (free,
+  coming soon) still show it under the title.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

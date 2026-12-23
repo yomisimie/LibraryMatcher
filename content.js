@@ -541,7 +541,7 @@ async function addSteamPrice(tile, titleEl, title, match) {
 }
 
 // ---------- Game page ----------
-// A game's own page (gog.com/<lang>/game/...) gets a strip under its title:
+// A game's own page (gog.com/<lang>/game/...) gets a strip in its buy box:
 // the Steam badge, and for every game not owned on Steam (not only
 // wishlisted ones) the Steam price, or a link to Steam's search when no
 // matching game was found there.
@@ -626,10 +626,30 @@ async function showSteamStrip(anchor, rawTitle, gogPrice, extraClass) {
   }
 }
 
+// In the buy box the strip goes after GOG's price, below the "lowest price in
+// the last 30 days" line (EU-required text about that price, so we don't
+// split the two) and above the buttons. Games without a price there (free,
+// coming soon) keep it under the title.
+const BUYBOX_ANCHOR_SELECTOR =
+  ".product-actions-body > .product-actions__lowest-price-before-discount, .product-actions-body > .product-actions-price";
+
 function markProductPage() {
   const titleEl = document.querySelector(PRODUCT_TITLE_SELECTOR);
   if (!titleEl) return;
-  showSteamStrip(titleEl, titleEl.textContent.trim(), withCurrency(findProductPrice()));
+  const gogPrice = withCurrency(findProductPrice());
+  const anchors = gogPrice ? document.querySelectorAll(BUYBOX_ANCHOR_SELECTOR) : [];
+  const anchor = anchors[anchors.length - 1] || titleEl;
+  // The price loads after the page, so a strip drawn under the title (or
+  // under a line GOG since removed) must go.
+  document.querySelectorAll(".slm-product:not(.slm-cart)").forEach((box) => {
+    if (box.previousElementSibling !== anchor) box.remove();
+  });
+  showSteamStrip(
+    anchor,
+    titleEl.textContent.trim(),
+    gogPrice,
+    anchor === titleEl ? null : "slm-buybox",
+  );
 }
 
 // ---------- Cart ----------
